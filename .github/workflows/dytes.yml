@@ -31,11 +31,9 @@ jobs:
   build:
     name: Build ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
-    # macOS runner 资源紧张时构建可能失败/排队超时，但不阻塞 Windows / Linux 打包与发布。
-    continue-on-error: ${{ startsWith(matrix.platform, 'macos') }}
     strategy:
       fail-fast: false
-      # 按当前芯片平台分别构建：windows_x64 / linux_x64 / linux_arm64 / macos_x64 / macos_arm64。
+      # 稳定平台：windows_x64 / linux_x64 / linux_arm64；macOS 见 build_macos（不阻塞本流水线）。
       matrix:
         include:
           - os: windows-latest
@@ -50,16 +48,9 @@ jobs:
             platform: linux_arm64
             artifact: linux-arm64
             binary: viewrs
-          - os: macos-15-intel
-            platform: macos_x64
-            artifact: macos-x64
-            binary: viewrs
-          - os: macos-15-intel
-            platform: macos_arm64
-            artifact: macos-arm64
-            binary: viewrs
 
-    steps:
+    # 与 build_macos 共用完整构建 / 打包步骤（各步骤按 runner.os / matrix.platform 跳过不适用项）。
+    steps: &build_steps
       - name: Checkout repository
         uses: actions/checkout@v7
 
@@ -397,10 +388,29 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  build_macos:
+    name: Build ${{ matrix.platform }}
+    # macOS runner 资源紧张时可能排队超时或失败：不阻塞 Windows / Linux 的发布流程。
+    continue-on-error: true
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15-intel
+            platform: macos_x64
+            artifact: macos-x64
+            binary: viewrs
+          - os: macos-15-intel
+            platform: macos_arm64
+            artifact: macos-arm64
+            binary: viewrs
+    steps: *build_steps
+
   publish:
     name: Publish ${{ matrix.platform }}
     needs: build
-    # 任一平台构建失败也不跳过发布；缺失产物的平台会在此步失败，其余平台继续发布。
+    # 任一稳定平台构建失败也不跳过其它平台发布。
     if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -416,12 +426,8 @@ jobs:
             platform: linux_x64
           - os: ubuntu-24.04-arm
             platform: linux_arm64
-          - os: macos-15-intel
-            platform: macos_x64
-          - os: macos-15-intel
-            platform: macos_arm64
 
-    steps:
+    steps: &publish_steps
       - name: Checkout repository
         uses: actions/checkout@v7
 
@@ -448,9 +454,86 @@ jobs:
           args: --force
           dir: .
 
+  publish_macos:
+    name: Publish macOS
+    needs: build_macos
+    # macOS 构建排队/失败时不阻塞其它平台；本 job 自身失败也不影响主流程结果。
+    if: ${{ !cancelled() }}
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download macos_x64 build artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: printview-macos_x64
+          path: target/release
+
+      - name: Check package (macos_x64)
+        uses: dytescn/dytes@v0.3.15
+        env:
+          DYTES_PLATFORM: macos_x64
+        with:
+          command: check
+          dir: .
+
+      - name: Publish macos_x64 with dytes
+        uses: dytescn/dytes@v0.3.15
+        env:
+          DYTES_PLATFORM: macos_x64
+        with:
+          command: publish
+          args: --force
+          dir: .
+
+      - name: Download macos_arm64 build artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: printview-macos_arm64
+          path: target/release
+
+      - name: Check package (macos_arm64)
+        uses: dytescn/dytes@v0.3.15
+        env:
+          DYTES_PLATFORM: macos_arm64
+        with:
+          command: check
+          dir: .
+
+      - name: Publish macos_arm64 with dytes
+        uses: dytescn/dytes@v0.3.15
+        env:
+          DYTES_PLATFORM: macos_arm64
+        with:
+          command: publish
+          args: --force
+          dir: .
+
+      - name: Download macOS release artifacts
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/download-artifact@v8
+        with:
+          pattern: viewrs-macos-*
+          path: artifacts
+          merge-multiple: true
+
+      - name: Append macOS assets to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for i in 1 2 3 4 5; do
+            gh release upload "${{ github.ref_name }}" artifacts/*.dmg artifacts/*.tar.gz artifacts/*.sha256 --clobber && exit 0
+            sleep 10
+          done
+          gh release upload "${{ github.ref_name }}" artifacts/*.dmg artifacts/*.tar.gz artifacts/*.sha256 --clobber
+
   release:
     name: Publish GitHub Release
-    # 构建失败不阻塞已有产物的 Release 上传。
+    # 稳定平台构建失败不阻塞已有产物的 Release 上传；macOS 资产由 publish_macos 追加。
     if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') }}
     needs: build
     runs-on: ubuntu-latest
