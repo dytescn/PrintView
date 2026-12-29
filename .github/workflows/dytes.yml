@@ -31,6 +31,8 @@ jobs:
   build:
     name: Build ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
+    # macOS runner 资源紧张时构建可能失败/排队超时，但不阻塞 Windows / Linux 打包与发布。
+    continue-on-error: ${{ startsWith(matrix.platform, 'macos') }}
     strategy:
       fail-fast: false
       # 按当前芯片平台分别构建：windows_x64 / linux_x64 / linux_arm64 / macos_x64 / macos_arm64。
@@ -398,6 +400,8 @@ jobs:
   publish:
     name: Publish ${{ matrix.platform }}
     needs: build
+    # 任一平台构建失败也不跳过发布；缺失产物的平台会在此步失败，其余平台继续发布。
+    if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -446,7 +450,8 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    # 构建失败不阻塞已有产物的 Release 上传。
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') }}
     needs: build
     runs-on: ubuntu-latest
     steps:
