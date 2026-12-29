@@ -1,0 +1,31 @@
+{
+  "author": "funxdata",
+  "description": "ViewRS (PrintView): Fast, minimalist GPU-accelerated cross-platform image viewer built with Rust & GPUI",
+  "exports": {},
+  "keywords": [
+    "design_soft",
+    "printview"
+  ],
+  "license": "MIT",
+  "name": "printview",
+  "platform-exports": {
+    "windows_x64": {
+      "./target/release/viewrs.exe": "viewrs.exe"
+    },
+    "linux_x64": {
+      "./target/release/viewrs": "viewrs.bin"
+    },
+    "linux_arm64": {
+      "./target/release/viewrs": "viewrs.arm"
+    },
+    "macos_x64": {
+      "./target/release/viewrs": "viewrs.app"
+    },
+    "macos_arm64": {
+      "./target/release/viewrs": "viewrs.app"
+    }
+  },
+  "type": "design_soft",
+  "uuid": "df1f1f4f-fcef-426e-8291-7845109936d5",
+  "version": "0.2.37"
+}

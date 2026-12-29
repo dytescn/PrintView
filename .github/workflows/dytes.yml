@@ -1,0 +1,168 @@
+name: Dytes Publish
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dytes-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  build:
+    name: Build ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      # 按当前芯片平台分别构建：windows_x64 / linux_x64 / linux_arm64 / macos_x64 / macos_arm64。
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows_x64
+            binary: viewrs.exe
+          - os: ubuntu-24.04
+            platform: linux_x64
+            binary: viewrs
+          - os: ubuntu-24.04-arm
+            platform: linux_arm64
+            binary: viewrs
+          - os: macos-15-intel
+            platform: macos_x64
+            binary: viewrs
+          - os: macos-15-intel
+            platform: macos_arm64
+            binary: viewrs
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            pkg-config \
+            clang \
+            cmake \
+            libwayland-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libxcb1-dev \
+            libxcb-render0-dev \
+            libxcb-shape0-dev \
+            libxcb-xfixes0-dev \
+            libfontconfig1-dev \
+            libfreetype6-dev \
+            libvulkan-dev \
+            libasound2-dev
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Add macOS ARM64 target
+        if: matrix.platform == 'macos_arm64'
+        shell: bash
+        run: rustup target add aarch64-apple-darwin
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Read and verify version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./dytes.json').version")
+          pkg_type=$(node -p "require('./dytes.json').type")
+          # 包名 printview，Cargo 包名 viewrs。
+          cargo_version=$(cargo metadata --format-version 1 --no-deps \
+            | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);const p=j.packages.find(p=>p.name==="viewrs");console.log(p.version)})')
+
+          echo "manifest=$version cargo=$cargo_version"
+          test "$version" = "$cargo_version"
+          test "$pkg_type" = "design_soft"
+
+          # tag 发布时，tag 名必须与版本一致（vX.Y.Z）
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            test "v$version" = "$GITHUB_REF_NAME"
+          fi
+
+      - name: Build release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ matrix.platform }}" = "macos_arm64" ]; then
+            # macos-15 arm64 runner 容量受限，改在 macos-15-intel 上交叉编译 arm64 产物。
+            export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-11.0}"
+            cargo build --release --target aarch64-apple-darwin -p viewrs
+            mkdir -p target/release
+            cp target/aarch64-apple-darwin/release/viewrs target/release/viewrs
+          else
+            cargo build --release -p viewrs
+          fi
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: printview-${{ matrix.platform }}
+          path: target/release/${{ matrix.binary }}
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish ${{ matrix.platform }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      # 各平台发布会更新同一份 dytes.json / packages.json，串行执行以避免
+      # read-modify-write 互相覆盖 checksums。
+      max-parallel: 1
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows_x64
+          - os: ubuntu-24.04
+            platform: linux_x64
+          - os: ubuntu-24.04-arm
+            platform: linux_arm64
+          - os: macos-15-intel
+            platform: macos_x64
+          - os: macos-15-intel
+            platform: macos_arm64
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: printview-${{ matrix.platform }}
+          path: target/release
+
+      - name: Check package
+        uses: dytescn/dytes@v0.3.15
+        env:
+          DYTES_PLATFORM: ${{ matrix.platform }}
+        with:
+          command: check
+          dir: .
+
+      - name: Publish with dytes
+        uses: dytescn/dytes@v0.3.15
+        env:
+          DYTES_PLATFORM: ${{ matrix.platform }}
+        with:
+          command: publish
+          args: --force
+          dir: .
