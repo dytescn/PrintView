@@ -59,7 +59,7 @@
    - `docs/images/`、`docs/promo/`：UI 有明显改版且旧截图失真时更新。
    - `CONTRIBUTING.md` / `SECURITY.md` / `LICENSE`：仅协作/安全策略变更时更新。
 
-> *注：`packaging/windows/ViewRS.iss`、`packaging/windows/ViewRS.wxs`、`packaging/macos/package-dmg.sh` 与 `packaging/linux/package-deb.sh` 的版本号均由 `.github/workflows/release.yml` 根据 Git Tag 自动传入，无需手动修改。*
+> *注：`packaging/windows/ViewRS.iss`、`packaging/windows/ViewRS.wxs`、`packaging/macos/package-dmg.sh` 与 `packaging/linux/package-deb.sh` 的版本号均由 `.github/workflows/dytes.yml` 根据 Git Tag 自动传入，无需手动修改。*
 
 ---
 
@@ -71,7 +71,7 @@
 - [ ] 工作区无未追踪临时文件；改动与版本更新已提交并核对 `git log`。
 - [ ] 创建带注释标签并推送：`git tag -a vx.y.z -m "Release vx.y.z"` && `git push origin main vx.y.z`。
 
-### 自动构建核对（`.github/workflows/release.yml`）
+### 自动构建核对（`.github/workflows/dytes.yml`）
 - [ ] `windows-latest`、`ubuntu-latest`、`macos-15-intel`（含 `arm64` 交叉编译）全部成功。
 - [ ] `Publish GitHub Release` 成功上传 **9 个安装包 + 9 个 `.sha256` 校验文件**（便携压缩包均已包含 `README.md` / `README.en.md` / `README.zh-TW.md` / `README.ja.md`）。
 - [ ] GitHub Release Notes 已由 `.github/scripts/build_release_notes.py` 自动填入：直接下载表、SmartScreen / macOS `xattr -cr` 首次启动提示、`.sha256` 说明及 `CHANGELOG.md` 对应中文更新内容。

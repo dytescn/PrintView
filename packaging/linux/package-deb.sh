@@ -12,7 +12,11 @@ OUT_DIR="${4:?output dir required}"
 
 VERSION="${TAG#v}"
 PKG_DIR="${OUT_DIR}/deb-pkg"
-DEB_NAME="ViewRS-${TAG}-linux-x64.deb"
+case "${DEB_ARCH}" in
+  arm64) ARCH_SUFFIX="arm64" ;;
+  *) ARCH_SUFFIX="x64" ;;
+esac
+DEB_NAME="ViewRS-${TAG}-linux-${ARCH_SUFFIX}.deb"
 DEB_PATH="${OUT_DIR}/${DEB_NAME}"
 
 rm -rf "${PKG_DIR}" "${DEB_PATH}"
