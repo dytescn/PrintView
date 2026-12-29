@@ -79,6 +79,5 @@
 ### 发版后收尾
 - [ ] 确认 `https://dl.942159879.xyz/latest.json`（5 分钟缓存刷新后）已返回新版本 `tag_name` 与有效更新说明，且安装包与 `.sha256` 可访问。
 - [ ] 回复并关闭本版修复的 GitHub Issues（注明合入版本并提醒更新验证）。
-- [ ] **Homebrew tap（`pandaJS404/homebrew-tap` 的 `Casks/viewrs.rb`）**：若仓库 Secret `HOMEBREW_TAP_TOKEN`（仅授权 `homebrew-tap` 的 `Contents: Read and write` Fine-grained PAT）已配置，`.github/workflows/release.yml` 会在 Release 发布成功后自动更新版本号与 `arm64`/`x64` SHA-256；未配置则需手动同步。
 - [ ] 若已维护其他外部分发渠道，同步更新版本号与 SHA-256（Winget / Scoop）。
 - [ ] 如为重要版本，按需同步社区动态（小众软件 / 开源中国 / 酷安等）。
